@@ -8,7 +8,7 @@
 4. Подключить ESP32-S3 по USB. Для прошивки и логов использовать порт **USB** (встроенный USB-Serial/JTAG), а не **COM/UART**. Если порт не появился, поставить драйвер CH340/CP210x для порта UART.
 5. Клонировать репозиторий:
    ```
-   git clone https://github.com/J2GIS/esp32-rc-tank.git
+   git clone https://github.com/J2GIS/esp32-rc-car.git
    ```
 6. В VS Code: `ESP-IDF: Set Espressif Device Target` → `esp32s3`, затем `Build`, `Flash`, `Monitor`.
 
