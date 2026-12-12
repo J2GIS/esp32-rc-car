@@ -26,6 +26,20 @@ menu "RC Car"
         int "Standby GPIO"
         default 7
 
+    menu "ELRS receiver (CRSF)"
+        config ELRS_UART_RX_GPIO
+            int "UART RX GPIO (from ELRS TX)"
+            default 0
+
+        config ELRS_UART_TX_GPIO
+            int "UART TX GPIO (to ELRS RX)"
+            default 1
+
+        config ELRS_UART_BAUD
+            int "CRSF baud rate"
+            default 420000
+    endmenu
+
     config MOTOR_PWM_FREQ_HZ
         int "PWM frequency (Hz)"
         default 20000
