@@ -4,17 +4,21 @@ menu "RC Car"
         int "Onboard RGB LED GPIO"
         default 8
 
-    menu "Motor A Pins"
+    menu "Motor pins"
         config MOTOR_A_PWM_GPIO
-            int "PWM GPIO"
+            int "Motor A PWM GPIO"
             default 4
 
-        config MOTOR_A_IN1_GPIO
-            int "IN1 GPIO"
+        config MOTOR_B_PWM_GPIO
+            int "Motor B PWM GPIO"
+            default 3
+
+        config MOTOR_IN1_GPIO
+            int "IN1 GPIO (shared A+B)"
             default 5
 
-        config MOTOR_A_IN2_GPIO
-            int "IN2 GPIO"
+        config MOTOR_IN2_GPIO
+            int "IN2 GPIO (shared A+B)"
             default 6
     endmenu
 

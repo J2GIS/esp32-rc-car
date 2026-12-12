@@ -38,20 +38,31 @@ static int cmd_stby(int argc, char **argv)
     return motor_set_standby(atoi(argv[1]) != 0) == ESP_OK ? 0 : 1;
 }
 
+static int cmd_drive(int argc, char **argv)
+{
+    if (argc != 3) {
+        printf("Usage: drive <throttle> <steering>\n");
+        return 1;
+    }
+    return motor_drive(strtof(argv[1], NULL), strtof(argv[2], NULL)) == ESP_OK ? 0 : 1;
+}
+
 static int cmd_status(int argc, char **argv)
 {
-    printf("Speed: %.1f%%  State: %s\n", motor_get_speed(), motor_get_state());
+    printf("A: %.1f%%  B: %.1f%%  State: %s\n",
+           motor_get_speed_a(), motor_get_speed_b(), motor_get_state());
     return 0;
 }
 
 static void register_commands(void)
 {
     const esp_console_cmd_t cmds[] = {
-        { .command = "m",      .help = "Set speed (-100..100)",  .func = &cmd_motor },
-        { .command = "brake",  .help = "Short brake",            .func = &cmd_brake },
-        { .command = "coast",  .help = "Coast (free spin)",      .func = &cmd_coast },
-        { .command = "stby",   .help = "Standby 0|1",           .func = &cmd_stby },
-        { .command = "status", .help = "Show motor state",      .func = &cmd_status },
+        { .command = "m",      .help = "Set both motors (-100..100)",   .func = &cmd_motor },
+        { .command = "drive",  .help = "Tank drive <throttle> <steer>", .func = &cmd_drive },
+        { .command = "brake",  .help = "Short brake",                   .func = &cmd_brake },
+        { .command = "coast",  .help = "Coast (free spin)",             .func = &cmd_coast },
+        { .command = "stby",   .help = "Standby 0|1",                  .func = &cmd_stby },
+        { .command = "status", .help = "Show motor state",             .func = &cmd_status },
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
         esp_console_cmd_register(&cmds[i]);
