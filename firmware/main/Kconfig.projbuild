@@ -38,6 +38,16 @@ menu "RC Car"
         config ELRS_UART_BAUD
             int "CRSF baud rate"
             default 420000
+
+        config ELRS_CH_THROTTLE
+            int "Throttle channel (1-16)"
+            default 2
+            range 1 16
+
+        config ELRS_CH_STEERING
+            int "Steering channel (1-16)"
+            default 1
+            range 1 16
     endmenu
 
     config MOTOR_PWM_FREQ_HZ
