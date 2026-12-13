@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RC Car Configurator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a1a2e; color: #e0e0e0; font-family: 'Segoe UI', system-ui, sans-serif; padding: 16px; }
+h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
+.status-bar { display: flex; justify-content: center; gap: 20px; margin-bottom: 16px; font-size: 14px; }
+.status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.dot-green { background: #4caf50; box-shadow: 0 0 6px #4caf50; }
+.dot-red { background: #f44336; }
+.dot-yellow { background: #ff9800; box-shadow: 0 0 6px #ff9800; }
+
+.section { background: #16213e; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.section-title { font-size: 13px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+
+.channels { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.ch-row { display: flex; align-items: center; gap: 8px; height: 24px; }
+.ch-label { width: 36px; font-size: 12px; color: #aaa; text-align: right; }
+.ch-bar-bg { flex: 1; height: 14px; background: #0a0a1a; border-radius: 3px; overflow: hidden; position: relative; }
+.ch-bar { height: 100%; border-radius: 3px; transition: width 0.15s; min-width: 2px; }
+.ch-val { width: 36px; font-size: 11px; color: #aaa; font-family: monospace; }
+
+.motors { display: flex; gap: 16px; justify-content: center; }
+.motor-box { flex: 1; max-width: 200px; text-align: center; }
+.motor-label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
+.motor-val { font-size: 28px; font-weight: bold; font-family: monospace; }
+.motor-state { font-size: 12px; color: #888; margin-top: 4px; }
+
+.console { margin-top: 12px; }
+.console input { width: 100%; background: #0a0a1a; border: 1px solid #333; color: #e0e0e0; padding: 8px 12px;
+  border-radius: 4px; font-family: monospace; font-size: 14px; outline: none; }
+.console input:focus { border-color: #4a6fa5; }
+.console-hint { font-size: 11px; color: #555; margin-top: 4px; }
+
+.colors { --c0: #e74c3c; --c1: #e67e22; --c2: #f1c40f; --c3: #2ecc71; --c4: #1abc9c;
+  --c5: #3498db; --c6: #9b59b6; --c7: #e91e63; --c8: #ff7043; --c9: #8bc34a;
+  --c10: #00bcd4; --c11: #7c4dff; --c12: #ff5722; --c13: #009688; --c14: #cddc39; --c15: #795548; }
+</style>
+</head>
+<body class="colors">
+<h1>RC Car Configurator</h1>
+
+<div class="status-bar">
+  <span><span class="status-dot dot-red" id="dot-usb"></span>USB</span>
+  <span><span class="status-dot dot-red" id="dot-elrs"></span>ELRS</span>
+  <span><span class="status-dot dot-red" id="dot-rc"></span>RC</span>
+</div>
+
+<div class="section">
+  <div class="section-title">Channels</div>
+  <div class="channels" id="channels"></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Motors</div>
+  <div class="motors">
+    <div class="motor-box">
+      <div class="motor-label">Motor A</div>
+      <div class="motor-val" id="motor-a">0.0%</div>
+    </div>
+    <div class="motor-box">
+      <div class="motor-label">Motor B</div>
+      <div class="motor-val" id="motor-b">0.0%</div>
+    </div>
+  </div>
+  <div class="motor-state" id="motor-state" style="text-align:center; margin-top:8px;"></div>
+</div>
+
+<div class="section console">
+  <div class="section-title">Console</div>
+  <input type="text" id="cmd" placeholder="Type command (m, drive, brake, coast, stby, rc, ch, status)" autocomplete="off">
+  <div class="console-hint">Enter to send. Commands go directly to ESP32.</div>
+</div>
+
+<script>
+const CH_COUNT = 16;
+const chDiv = document.getElementById('channels');
+
+for (let i = 0; i < CH_COUNT; i++) {
+  const color = getComputedStyle(document.body).getPropertyValue(`--c${i}`).trim();
+  chDiv.innerHTML += `
+    <div class="ch-row">
+      <span class="ch-label">CH${i+1}</span>
+      <div class="ch-bar-bg">
+        <div class="ch-bar" id="bar${i}" style="width:0%;background:${color}"></div>
+      </div>
+      <span class="ch-val" id="val${i}">0</span>
+    </div>`;
+}
+
+let ws, reconnectTimer;
+
+function connect() {
+  ws = new WebSocket('ws://localhost:8081');
+  ws.onopen = () => {
+    document.getElementById('dot-usb').className = 'status-dot dot-green';
+  };
+  ws.onclose = () => {
+    document.getElementById('dot-usb').className = 'status-dot dot-red';
+    reconnectTimer = setTimeout(connect, 1000);
+  };
+  ws.onmessage = (e) => {
+    try {
+      const d = JSON.parse(e.data);
+      for (let i = 0; i < CH_COUNT; i++) {
+        const raw = d.ch[i];
+        document.getElementById('bar' + i).style.width = (raw / 2048 * 100) + '%';
+        document.getElementById('val' + i).textContent = raw;
+      }
+      const ma = d.a, mb = d.b;
+      const elA = document.getElementById('motor-a');
+      const elB = document.getElementById('motor-b');
+      elA.textContent = ma.toFixed(1) + '%';
+      elB.textContent = mb.toFixed(1) + '%';
+      elA.style.color = ma > 0 ? '#42a5f5' : ma < 0 ? '#ef5350' : '#e0e0e0';
+      elB.style.color = mb > 0 ? '#42a5f5' : mb < 0 ? '#ef5350' : '#e0e0e0';
+      document.getElementById('motor-state').textContent = d.st;
+      document.getElementById('dot-elrs').className = 'status-dot ' + (d.elrs ? 'dot-green' : 'dot-red');
+      document.getElementById('dot-rc').className = 'status-dot ' + (d.rc ? 'dot-green' : 'dot-yellow');
+    } catch(err) {}
+  };
+}
+
+document.getElementById('cmd').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && ws && ws.readyState === 1) {
+    ws.send(e.target.value);
+    e.target.value = '';
+  }
+});
+
+connect();
+</script>
+</body>
+</html>

@@ -9,6 +9,11 @@ dependencies.lock
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.clangd
 .DS_Store
 Thumbs.db
 *.swp
+
+# Python
+__pycache__/
+*.pyc

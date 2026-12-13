@@ -58,6 +58,39 @@ static int cmd_status(int argc, char **argv)
     return 0;
 }
 
+static volatile bool s_streaming;
+
+static void stream_task(void *arg)
+{
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+        if (!s_streaming) continue;
+        printf("{\"ch\":[%d,%d,%d,%d,%d,%d,%d,%d,"
+               "%d,%d,%d,%d,%d,%d,%d,%d],"
+               "\"a\":%.1f,\"b\":%.1f,\"st\":\"%s\","
+               "\"elrs\":%s,\"rc\":%s}\n",
+               elrs_get_channel(0),  elrs_get_channel(1),
+               elrs_get_channel(2),  elrs_get_channel(3),
+               elrs_get_channel(4),  elrs_get_channel(5),
+               elrs_get_channel(6),  elrs_get_channel(7),
+               elrs_get_channel(8),  elrs_get_channel(9),
+               elrs_get_channel(10), elrs_get_channel(11),
+               elrs_get_channel(12), elrs_get_channel(13),
+               elrs_get_channel(14), elrs_get_channel(15),
+               motor_get_speed_a(), motor_get_speed_b(),
+               motor_get_state(),
+               elrs_is_connected() ? "true" : "false",
+               elrs_get_rc_control() ? "true" : "false");
+    }
+}
+
+static int cmd_stream(int argc, char **argv)
+{
+    s_streaming = !s_streaming;
+    printf("stream %s\n", s_streaming ? "ON" : "OFF");
+    return 0;
+}
+
 static void register_commands(void)
 {
     const esp_console_cmd_t cmds[] = {
@@ -69,6 +102,7 @@ static void register_commands(void)
         { .command = "rc",     .help = "Toggle RC control from ELRS",   .func = &cmd_rc },
         { .command = "ch",     .help = "Show ELRS channels",            .func = &cmd_ch },
         { .command = "status", .help = "Show motor/ELRS state",         .func = &cmd_status },
+        { .command = "stream", .help = "Toggle JSON telemetry stream", .func = &cmd_stream },
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++)
         esp_console_cmd_register(&cmds[i]);
@@ -106,6 +140,7 @@ void app_main(void)
         ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&hw_config, &repl_config, &repl));
 
+    xTaskCreate(stream_task, "stream", 3072, NULL, 3, NULL);
     register_commands();
     esp_console_register_help_command();
 
