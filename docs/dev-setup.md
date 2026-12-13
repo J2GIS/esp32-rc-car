@@ -2,29 +2,36 @@
 
 ## Windows (основная машина)
 
-1. Установить [Git for Windows](https://git-scm.com/download/win) и [VS Code](https://code.visualstudio.com/).
-2. В VS Code поставить расширение **ESP-IDF** (Espressif Systems).
-3. `F1` → `ESP-IDF: Configure ESP-IDF Extension` → **Express** → выбрать последний стабильный **v5.x**. Мастер сам скачает ESP-IDF, тулчейн, Python и драйверы.
-4. Подключить ESP32-S3 по USB. Для прошивки и логов использовать порт **USB** (встроенный USB-Serial/JTAG), а не **COM/UART**. Если порт не появился, поставить драйвер CH340/CP210x для порта UART.
-5. Клонировать репозиторий:
+### ESP-IDF v6.1.1
+
+1. Установить [Espressif IDE](https://dl.espressif.com/dl/esp-idf/) или ESP-IDF Tools Installer — выбрать **v6.1.1**.
+2. Клонировать репозиторий:
    ```
    git clone https://github.com/J2GIS/esp32-rc-car.git
    ```
-6. В VS Code: `ESP-IDF: Set Espressif Device Target` → `esp32s3`, затем `Build`, `Flash`, `Monitor`.
+3. Подключить ESP32-C3 по USB. Порт появится как **USB-Serial/JTAG** (например COM6).
 
-Из терминала: в меню Пуск открыть **ESP-IDF 5.x CMD** и выполнить:
-```
-idf.py set-target esp32s3
+### Сборка и прошивка
+
+Из PowerShell с настроенным окружением ESP-IDF:
+```powershell
+cd firmware
+idf.py set-target esp32c3
 idf.py build
-idf.py -p COMx flash monitor
+idf.py -p COM6 flash monitor
 ```
 
-## macOS
+После прошивки **обязательно отключить и подключить USB** (полный power cycle) — иначе радио может не инициализироваться.
 
+### USB-конфигуратор
+
+```powershell
+cd tools
+pip install pyserial websockets
+python configurator.py COM6
 ```
-brew install cmake ninja dfu-util ccache
-```
-Дальше то же расширение ESP-IDF в VS Code (Express), либо вручную по [официальной инструкции](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/).
+
+Открыть http://localhost:8080/configurator.html в браузере.
 
 ## Git
 
