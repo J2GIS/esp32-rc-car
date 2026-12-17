@@ -39,6 +39,7 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
 .cfg-input { background: #0a0a1a; border: 1px solid #444; color: #e0e0e0; padding: 4px 8px;
   border-radius: 4px; font-family: monospace; font-size: 12px; width: 80px; }
 .cfg-input:focus { border-color: #4a6fa5; outline: none; }
+.pulse-val { width: 130px; font-size: 12px; font-family: monospace; color: #42a5f5; }
 .cfg-hint { font-size: 11px; color: #555; text-align: center; margin-top: 8px; }
 
 .console { margin-top: 12px; }
@@ -122,6 +123,25 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
     Turn = steering stick × strength, linear between the 0% and 100% values by |speed|.</div>
 </div>
 
+<div class="section">
+  <div class="section-title">Pass-through outputs (servo)</div>
+  <div class="cfg-row">
+    <span class="cfg-label">OUT1 · GPIO20</span>
+    <select id="out1-ch" class="cfg-input" onchange="sendCmd('out 1 ' + (this.value === '0' ? 'off' : this.value))">
+      <option value="0">OFF</option>
+    </select>
+    <span class="pulse-val" id="out1-pulse">—</span>
+  </div>
+  <div class="cfg-row">
+    <span class="cfg-label">OUT2 · GPIO21</span>
+    <select id="out2-ch" class="cfg-input" onchange="sendCmd('out 2 ' + (this.value === '0' ? 'off' : this.value))">
+      <option value="0">OFF</option>
+    </select>
+    <span class="pulse-val" id="out2-pulse">—</span>
+  </div>
+  <div class="cfg-hint">Servo PWM 50 Hz, 988–2012 µs = −100…+100 %. Works without arm; holds last position on signal loss.</div>
+</div>
+
 <div class="section console">
   <div class="section-title">Console</div>
   <input type="text" id="cmd" placeholder="Type command (m, drive, brake, coast, stby, rc, ch, status)" autocomplete="off">
@@ -147,7 +167,7 @@ for (let i = 0; i < CH_COUNT; i++) {
 const armSel = document.getElementById('arm-ch');
 const mainSel = document.getElementById('main-ch');
 for (let i = 1; i <= CH_COUNT; i++) {
-  for (const sel of [armSel, mainSel]) {
+  for (const sel of [armSel, mainSel, document.getElementById('out1-ch'), document.getElementById('out2-ch')]) {
     const opt = document.createElement('option');
     opt.value = i; opt.textContent = 'CH' + i;
     sel.appendChild(opt);
@@ -202,6 +222,14 @@ function connect() {
       syncField('fine-max', d.fm);
       syncField('steer-lo', d.sl);
       syncField('steer-hi', d.sh);
+      syncField('out1-ch', d.o1);
+      syncField('out2-ch', d.o2);
+      for (const [n, us] of [[1, d.u1], [2, d.u2]]) {
+        const el = document.getElementById('out' + n + '-pulse');
+        // EdgeTX/ELRS scale: 1500 us = 0 %, +-512 us = +-100 %
+        const pos = Math.round((us - 1500) / 512 * 100);
+        el.textContent = us ? `${us} µs · ${pos > 0 ? '+' : ''}${pos}%` : '—';
+      }
     } catch(err) {}
   };
 }

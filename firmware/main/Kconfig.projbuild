@@ -58,6 +58,16 @@ menu "RC Car"
             range 1 16
     endmenu
 
+    menu "Pass-through outputs (servo PWM)"
+        config PASSTHRU_OUT1_GPIO
+            int "Output 1 GPIO"
+            default 20
+
+        config PASSTHRU_OUT2_GPIO
+            int "Output 2 GPIO (ROM boot log toggles it briefly at power-on)"
+            default 21
+    endmenu
+
     config MOTOR_PWM_FREQ_HZ
         int "PWM frequency (Hz)"
         default 20000

@@ -9,6 +9,7 @@
 #include "nvs_flash.h"
 #include "motor.h"
 #include "elrs.h"
+#include "passthru.h"
 
 static const char *TAG = "main";
 
@@ -99,6 +100,23 @@ static int cmd_steer(int argc, char **argv)
     return 0;
 }
 
+static int cmd_out(int argc, char **argv)
+{
+    if (argc == 1) {
+        for (int i = 0; i < PASSTHRU_NUM_OUTPUTS; i++)
+            printf("OUT%d GPIO%d <- CH%d  %d us\n", i + 1, passthru_get_gpio(i),
+                   passthru_get_channel(i), passthru_get_pulse_us(i));
+        return 0;
+    }
+    int out = argc == 3 ? atoi(argv[1]) : 0;
+    if (out < 1 || out > PASSTHRU_NUM_OUTPUTS) {
+        printf("Usage: out <1-%d> <1-16|off>\n", PASSTHRU_NUM_OUTPUTS);
+        return 1;
+    }
+    passthru_set_channel(out - 1, strcmp(argv[2], "off") == 0 ? 0 : atoi(argv[2]));
+    return 0;
+}
+
 static int cmd_thr(int argc, char **argv)
 {
     if (argc == 1) {
@@ -127,7 +145,8 @@ static void stream_task(void *arg)
                "\"a\":%.1f,\"b\":%.1f,\"st\":\"%s\","
                "\"elrs\":%s,\"rc\":%s,"
                "\"ra\":%s,\"rb\":%s,\"arm\":%d,\"ab\":%s,"
-               "\"mc\":%d,\"mm\":%d,\"fm\":%d,\"sl\":%d,\"sh\":%d}\n",
+               "\"mc\":%d,\"mm\":%d,\"fm\":%d,\"sl\":%d,\"sh\":%d,"
+               "\"o1\":%d,\"o2\":%d,\"u1\":%d,\"u2\":%d}\n",
                elrs_get_channel(0),  elrs_get_channel(1),
                elrs_get_channel(2),  elrs_get_channel(3),
                elrs_get_channel(4),  elrs_get_channel(5),
@@ -145,7 +164,9 @@ static void stream_task(void *arg)
                elrs_get_arm_channel(),
                elrs_is_arm_blocked() ? "true" : "false",
                elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max(),
-               elrs_get_steer_lo(), elrs_get_steer_hi());
+               elrs_get_steer_lo(), elrs_get_steer_hi(),
+               passthru_get_channel(0), passthru_get_channel(1),
+               passthru_get_pulse_us(0), passthru_get_pulse_us(1));
     }
 }
 
@@ -171,6 +192,7 @@ static void register_commands(void)
         { .command = "arm",    .help = "Set arm channel <1-16|off>",   .func = &cmd_arm },
         { .command = "thr",    .help = "Main throttle <ch|max|fine> <v>", .func = &cmd_thr },
         { .command = "steer",  .help = "Steering strength <lo|hi> <0-100>", .func = &cmd_steer },
+        { .command = "out",    .help = "Pass-through output <1-2> <ch|off>", .func = &cmd_out },
         { .command = "stream", .help = "Toggle JSON telemetry stream", .func = &cmd_stream },
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++)
@@ -201,6 +223,7 @@ void app_main(void)
     blink_onboard_led();
     ESP_ERROR_CHECK(motor_init());
     ESP_ERROR_CHECK(elrs_init());
+    ESP_ERROR_CHECK(passthru_init());
 
     esp_console_repl_t *repl = NULL;
     esp_console_repl_config_t repl_config = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
