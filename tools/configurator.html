@@ -29,6 +29,17 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
 .motor-label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
 .motor-val { font-size: 28px; font-weight: bold; font-family: monospace; }
 .motor-state { font-size: 12px; color: #888; margin-top: 4px; }
+.rev-btn { margin-top: 6px; padding: 4px 12px; background: #0a0a1a; border: 1px solid #444; color: #aaa;
+  border-radius: 4px; cursor: pointer; font-size: 12px; font-family: monospace; }
+.rev-btn:hover { border-color: #4a6fa5; }
+.rev-btn.active { background: #e74c3c; color: #fff; border-color: #e74c3c; }
+
+.cfg-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.cfg-label { font-size: 12px; color: #aaa; width: 160px; text-align: right; }
+.cfg-input { background: #0a0a1a; border: 1px solid #444; color: #e0e0e0; padding: 4px 8px;
+  border-radius: 4px; font-family: monospace; font-size: 12px; width: 80px; }
+.cfg-input:focus { border-color: #4a6fa5; outline: none; }
+.cfg-hint { font-size: 11px; color: #555; text-align: center; margin-top: 8px; }
 
 .console { margin-top: 12px; }
 .console input { width: 100%; background: #0a0a1a; border: 1px solid #333; color: #e0e0e0; padding: 8px 12px;
@@ -61,13 +72,54 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
     <div class="motor-box">
       <div class="motor-label">Motor A</div>
       <div class="motor-val" id="motor-a">0.0%</div>
+      <button class="rev-btn" id="rev-a" onclick="sendCmd('rev a')">REV: OFF</button>
     </div>
     <div class="motor-box">
       <div class="motor-label">Motor B</div>
       <div class="motor-val" id="motor-b">0.0%</div>
+      <button class="rev-btn" id="rev-b" onclick="sendCmd('rev b')">REV: OFF</button>
     </div>
   </div>
   <div class="motor-state" id="motor-state" style="text-align:center; margin-top:8px;"></div>
+  <div style="text-align:center; margin-top:12px; display:flex; align-items:center; justify-content:center; gap:8px;">
+    <span style="font-size:12px; color:#aaa;">ARM CH:</span>
+    <select id="arm-ch" style="background:#0a0a1a; border:1px solid #444; color:#e0e0e0; padding:4px 8px;
+      border-radius:4px; font-family:monospace; font-size:12px; cursor:pointer;" onchange="sendCmd('arm ' + (this.value === '0' ? 'off' : this.value))">
+      <option value="0">OFF</option>
+    </select>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Throttle &amp; steering</div>
+  <div class="cfg-row">
+    <span class="cfg-label">Main throttle CH</span>
+    <select id="main-ch" class="cfg-input" onchange="sendCmd('thr ch ' + this.value)">
+      <option value="0">OFF</option>
+    </select>
+  </div>
+  <div class="cfg-row">
+    <span class="cfg-label">Main boost max, %</span>
+    <input id="main-max" class="cfg-input" type="number" min="0" max="100"
+      onchange="sendCmd('thr max ' + this.value)">
+  </div>
+  <div class="cfg-row">
+    <span class="cfg-label">Fine stick max, %</span>
+    <input id="fine-max" class="cfg-input" type="number" min="0" max="100"
+      onchange="sendCmd('thr fine ' + this.value)">
+  </div>
+  <div class="cfg-row">
+    <span class="cfg-label">Steering at 0% speed, %</span>
+    <input id="steer-lo" class="cfg-input" type="number" min="0" max="100"
+      onchange="sendCmd('steer lo ' + this.value)">
+  </div>
+  <div class="cfg-row">
+    <span class="cfg-label">Steering at 100% speed, %</span>
+    <input id="steer-hi" class="cfg-input" type="number" min="0" max="100"
+      onchange="sendCmd('steer hi ' + this.value)">
+  </div>
+  <div class="cfg-hint">Speed = fine stick × fine max + main stick (bottom = 0) × boost max. Boost is forward only.<br>
+    Turn = steering stick × strength, linear between the 0% and 100% values by |speed|.</div>
 </div>
 
 <div class="section console">
@@ -90,6 +142,21 @@ for (let i = 0; i < CH_COUNT; i++) {
       </div>
       <span class="ch-val" id="val${i}">0</span>
     </div>`;
+}
+
+const armSel = document.getElementById('arm-ch');
+const mainSel = document.getElementById('main-ch');
+for (let i = 1; i <= CH_COUNT; i++) {
+  for (const sel of [armSel, mainSel]) {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = 'CH' + i;
+    sel.appendChild(opt);
+  }
+}
+
+function syncField(id, value) {
+  const el = document.getElementById(id);
+  if (typeof value === 'number' && document.activeElement !== el) el.value = value;
 }
 
 let ws, reconnectTimer;
@@ -118,11 +185,29 @@ function connect() {
       elB.textContent = mb.toFixed(1) + '%';
       elA.style.color = ma > 0 ? '#42a5f5' : ma < 0 ? '#ef5350' : '#e0e0e0';
       elB.style.color = mb > 0 ? '#42a5f5' : mb < 0 ? '#ef5350' : '#e0e0e0';
-      document.getElementById('motor-state').textContent = d.st;
+      const stEl = document.getElementById('motor-state');
+      stEl.textContent = d.ab ? d.st + ' — arm blocked: lower main throttle, center right stick' : d.st;
+      stEl.style.color = d.ab ? '#ff9800' : '';
       document.getElementById('dot-elrs').className = 'status-dot ' + (d.elrs ? 'dot-green' : 'dot-red');
       document.getElementById('dot-rc').className = 'status-dot ' + (d.rc ? 'dot-green' : 'dot-yellow');
+      const revA = document.getElementById('rev-a');
+      const revB = document.getElementById('rev-b');
+      revA.textContent = 'REV: ' + (d.ra ? 'ON' : 'OFF');
+      revA.className = 'rev-btn' + (d.ra ? ' active' : '');
+      revB.textContent = 'REV: ' + (d.rb ? 'ON' : 'OFF');
+      revB.className = 'rev-btn' + (d.rb ? ' active' : '');
+      syncField('arm-ch', d.arm);
+      syncField('main-ch', d.mc);
+      syncField('main-max', d.mm);
+      syncField('fine-max', d.fm);
+      syncField('steer-lo', d.sl);
+      syncField('steer-hi', d.sh);
     } catch(err) {}
   };
+}
+
+function sendCmd(cmd) {
+  if (ws && ws.readyState === 1) ws.send(cmd);
 }
 
 document.getElementById('cmd').addEventListener('keydown', (e) => {

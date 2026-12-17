@@ -1,6 +1,8 @@
 #include "motor.h"
 #include "driver/ledc.h"
 #include "driver/gpio.h"
+#include "nvs_flash.h"
+#include "nvs.h"
 #include "esp_log.h"
 #include "esp_check.h"
 #include <math.h>
@@ -9,8 +11,10 @@ static const char *TAG = "motor";
 
 #define PWMA_GPIO   CONFIG_MOTOR_A_PWM_GPIO
 #define PWMB_GPIO   CONFIG_MOTOR_B_PWM_GPIO
-#define IN1_GPIO    CONFIG_MOTOR_IN1_GPIO
-#define IN2_GPIO    CONFIG_MOTOR_IN2_GPIO
+#define AIN1_GPIO   CONFIG_MOTOR_AIN1_GPIO
+#define AIN2_GPIO   CONFIG_MOTOR_AIN2_GPIO
+#define BIN1_GPIO   CONFIG_MOTOR_BIN1_GPIO
+#define BIN2_GPIO   CONFIG_MOTOR_BIN2_GPIO
 #define STBY_GPIO   CONFIG_MOTOR_STBY_GPIO
 #define PWM_FREQ    CONFIG_MOTOR_PWM_FREQ_HZ
 #define PWM_RES     CONFIG_MOTOR_PWM_RESOLUTION
@@ -23,6 +27,8 @@ static const char *TAG = "motor";
 static float       s_speed_a = 0.0f;
 static float       s_speed_b = 0.0f;
 static const char *s_state   = "init";
+static bool        s_reverse_a = false;
+static bool        s_reverse_b = false;
 
 static uint32_t pct_to_duty(float pct)
 {
@@ -30,17 +36,33 @@ static uint32_t pct_to_duty(float pct)
     return (uint32_t)(fabsf(pct) / 100.0f * max_duty);
 }
 
-static void set_direction(float speed)
+static void set_direction_a(float speed)
 {
-    if (speed > 0.0f) {
-        gpio_set_level(IN1_GPIO, 1);
-        gpio_set_level(IN2_GPIO, 0);
-    } else if (speed < 0.0f) {
-        gpio_set_level(IN1_GPIO, 0);
-        gpio_set_level(IN2_GPIO, 1);
+    float s = s_reverse_a ? -speed : speed;
+    if (s > 0.0f) {
+        gpio_set_level(AIN1_GPIO, 1);
+        gpio_set_level(AIN2_GPIO, 0);
+    } else if (s < 0.0f) {
+        gpio_set_level(AIN1_GPIO, 0);
+        gpio_set_level(AIN2_GPIO, 1);
     } else {
-        gpio_set_level(IN1_GPIO, 0);
-        gpio_set_level(IN2_GPIO, 0);
+        gpio_set_level(AIN1_GPIO, 0);
+        gpio_set_level(AIN2_GPIO, 0);
+    }
+}
+
+static void set_direction_b(float speed)
+{
+    float s = s_reverse_b ? -speed : speed;
+    if (s > 0.0f) {
+        gpio_set_level(BIN1_GPIO, 1);
+        gpio_set_level(BIN2_GPIO, 0);
+    } else if (s < 0.0f) {
+        gpio_set_level(BIN1_GPIO, 0);
+        gpio_set_level(BIN2_GPIO, 1);
+    } else {
+        gpio_set_level(BIN1_GPIO, 0);
+        gpio_set_level(BIN2_GPIO, 0);
     }
 }
 
@@ -53,14 +75,18 @@ static void apply_duty(ledc_channel_t ch, uint32_t duty)
 esp_err_t motor_init(void)
 {
     gpio_config_t io = {
-        .pin_bit_mask = (1ULL << IN1_GPIO) | (1ULL << IN2_GPIO) | (1ULL << STBY_GPIO),
+        .pin_bit_mask = (1ULL << AIN1_GPIO) | (1ULL << AIN2_GPIO)
+                      | (1ULL << BIN1_GPIO) | (1ULL << BIN2_GPIO)
+                      | (1ULL << STBY_GPIO),
         .mode         = GPIO_MODE_OUTPUT,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "gpio config");
 
     gpio_set_level(STBY_GPIO, 0);
-    gpio_set_level(IN1_GPIO, 0);
-    gpio_set_level(IN2_GPIO, 0);
+    gpio_set_level(AIN1_GPIO, 0);
+    gpio_set_level(AIN2_GPIO, 0);
+    gpio_set_level(BIN1_GPIO, 0);
+    gpio_set_level(BIN2_GPIO, 0);
 
     ledc_timer_config_t tmr = {
         .speed_mode      = LEDC_MODE,
@@ -91,9 +117,18 @@ esp_err_t motor_init(void)
     };
     ESP_RETURN_ON_ERROR(ledc_channel_config(&ch_b), TAG, "ledc ch B");
 
+    nvs_handle_t nvs;
+    if (nvs_open("motor", NVS_READONLY, &nvs) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(nvs, "rev_a", &v) == ESP_OK) s_reverse_a = v;
+        if (nvs_get_u8(nvs, "rev_b", &v) == ESP_OK) s_reverse_b = v;
+        nvs_close(nvs);
+    }
+
     s_state = "standby";
-    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d IN1=%d IN2=%d STBY=%d  %d Hz %d-bit",
-             PWMA_GPIO, PWMB_GPIO, IN1_GPIO, IN2_GPIO, STBY_GPIO, PWM_FREQ, PWM_RES);
+    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d AIN1=%d AIN2=%d BIN1=%d BIN2=%d STBY=%d  %d Hz %d-bit  revA=%d revB=%d",
+             PWMA_GPIO, PWMB_GPIO, AIN1_GPIO, AIN2_GPIO, BIN1_GPIO, BIN2_GPIO, STBY_GPIO, PWM_FREQ, PWM_RES,
+             s_reverse_a, s_reverse_b);
     return ESP_OK;
 }
 
@@ -102,7 +137,8 @@ esp_err_t motor_set_speed(float speed_pct)
     if (speed_pct < -100.0f) speed_pct = -100.0f;
     if (speed_pct >  100.0f) speed_pct =  100.0f;
 
-    set_direction(speed_pct);
+    set_direction_a(speed_pct);
+    set_direction_b(speed_pct);
     gpio_set_level(STBY_GPIO, 1);
 
     uint32_t duty = pct_to_duty(speed_pct);
@@ -126,24 +162,25 @@ esp_err_t motor_drive(float throttle, float steering)
     if (steering < -100.0f) steering = -100.0f;
     if (steering >  100.0f) steering =  100.0f;
 
-    set_direction(throttle);
-    gpio_set_level(STBY_GPIO, 1);
+    float left  = throttle + steering;
+    float right = throttle - steering;
+    if (left  < -100.0f) left  = -100.0f;
+    if (left  >  100.0f) left  =  100.0f;
+    if (right < -100.0f) right = -100.0f;
+    if (right >  100.0f) right =  100.0f;
 
-    float mag = fabsf(throttle);
-    float left  = mag + steering;
-    float right = mag - steering;
-    if (left  < 0.0f) left  = 0.0f;
-    if (left  > 100.0f) left = 100.0f;
-    if (right < 0.0f) right = 0.0f;
-    if (right > 100.0f) right = 100.0f;
+    set_direction_a(left);
+    set_direction_b(right);
+    gpio_set_level(STBY_GPIO, 1);
 
     apply_duty(CH_A, pct_to_duty(left));
     apply_duty(CH_B, pct_to_duty(right));
 
-    float sign = throttle >= 0 ? 1.0f : -1.0f;
-    s_speed_a = sign * left;
-    s_speed_b = sign * right;
-    s_state = throttle > 0 ? "forward" : throttle < 0 ? "reverse" : "idle";
+    s_speed_a = left;
+    s_speed_b = right;
+    s_state = (left > 0 && right > 0) ? "forward"
+            : (left < 0 && right < 0) ? "reverse"
+            : (left != 0 || right != 0) ? "turning" : "idle";
 
     ESP_LOGI(TAG, "drive  T=%.0f S=%.0f  A=%.0f%% B=%.0f%%",
              throttle, steering, s_speed_a, s_speed_b);
@@ -153,8 +190,10 @@ esp_err_t motor_drive(float throttle, float steering)
 esp_err_t motor_brake(void)
 {
     gpio_set_level(STBY_GPIO, 1);
-    gpio_set_level(IN1_GPIO, 1);
-    gpio_set_level(IN2_GPIO, 1);
+    gpio_set_level(AIN1_GPIO, 1);
+    gpio_set_level(AIN2_GPIO, 1);
+    gpio_set_level(BIN1_GPIO, 1);
+    gpio_set_level(BIN2_GPIO, 1);
     uint32_t max_duty = (1U << PWM_RES) - 1;
     apply_duty(CH_A, max_duty);
     apply_duty(CH_B, max_duty);
@@ -169,8 +208,10 @@ esp_err_t motor_brake(void)
 esp_err_t motor_coast(void)
 {
     gpio_set_level(STBY_GPIO, 1);
-    gpio_set_level(IN1_GPIO, 0);
-    gpio_set_level(IN2_GPIO, 0);
+    gpio_set_level(AIN1_GPIO, 0);
+    gpio_set_level(AIN2_GPIO, 0);
+    gpio_set_level(BIN1_GPIO, 0);
+    gpio_set_level(BIN2_GPIO, 0);
     apply_duty(CH_A, 0);
     apply_duty(CH_B, 0);
 
@@ -196,3 +237,19 @@ esp_err_t motor_set_standby(bool standby)
 float motor_get_speed_a(void) { return s_speed_a; }
 float motor_get_speed_b(void) { return s_speed_b; }
 const char *motor_get_state(void) { return s_state; }
+
+static void save_reverse(void)
+{
+    nvs_handle_t nvs;
+    if (nvs_open("motor", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_set_u8(nvs, "rev_a", s_reverse_a);
+        nvs_set_u8(nvs, "rev_b", s_reverse_b);
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+}
+
+void motor_set_reverse_a(bool rev) { s_reverse_a = rev; save_reverse(); ESP_LOGI(TAG, "reverse A %s (saved)", rev ? "ON" : "OFF"); }
+void motor_set_reverse_b(bool rev) { s_reverse_b = rev; save_reverse(); ESP_LOGI(TAG, "reverse B %s (saved)", rev ? "ON" : "OFF"); }
+bool motor_get_reverse_a(void) { return s_reverse_a; }
+bool motor_get_reverse_b(void) { return s_reverse_b; }

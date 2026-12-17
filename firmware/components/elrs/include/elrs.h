@@ -13,3 +13,18 @@ bool     elrs_is_connected(void);
 
 void elrs_set_rc_control(bool enable);
 bool elrs_get_rc_control(void);
+
+void elrs_set_arm_channel(int ch);
+int  elrs_get_arm_channel(void);
+bool elrs_is_arm_blocked(void);
+
+void elrs_set_main_channel(int ch);
+int  elrs_get_main_channel(void);
+void elrs_set_fine_max(int pct);
+int  elrs_get_fine_max(void);
+void elrs_set_main_max(int pct);
+int  elrs_get_main_max(void);
+void elrs_set_steer_lo(int pct);
+int  elrs_get_steer_lo(void);
+void elrs_set_steer_hi(int pct);
+int  elrs_get_steer_hi(void);

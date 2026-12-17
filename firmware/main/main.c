@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_console.h"
 #include "driver/gpio.h"
+#include "nvs_flash.h"
 #include "motor.h"
 #include "elrs.h"
 
@@ -51,10 +52,66 @@ static int cmd_ch(int argc, char **argv)
 
 static int cmd_status(int argc, char **argv)
 {
-    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s\n",
+    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s  revA:%s  revB:%s\n",
            motor_get_speed_a(), motor_get_speed_b(), motor_get_state(),
            elrs_is_connected() ? "ok" : "--",
-           elrs_get_rc_control() ? "ON" : "OFF");
+           elrs_get_rc_control() ? "ON" : "OFF",
+           motor_get_reverse_a() ? "ON" : "OFF",
+           motor_get_reverse_b() ? "ON" : "OFF");
+    return 0;
+}
+
+static int cmd_rev(int argc, char **argv)
+{
+    if (argc != 2 || (strcmp(argv[1], "a") != 0 && strcmp(argv[1], "b") != 0)) {
+        printf("Usage: rev <a|b>\n");
+        return 1;
+    }
+    if (argv[1][0] == 'a')
+        motor_set_reverse_a(!motor_get_reverse_a());
+    else
+        motor_set_reverse_b(!motor_get_reverse_b());
+    return 0;
+}
+
+static int cmd_arm(int argc, char **argv)
+{
+    if (argc != 2) { printf("Usage: arm <1-16|off>\n"); return 1; }
+    if (strcmp(argv[1], "off") == 0)
+        elrs_set_arm_channel(0);
+    else
+        elrs_set_arm_channel(atoi(argv[1]));
+    return 0;
+}
+
+static int cmd_steer(int argc, char **argv)
+{
+    if (argc == 1) {
+        printf("steering at 0%% speed=%d%%  at 100%% speed=%d%%\n",
+               elrs_get_steer_lo(), elrs_get_steer_hi());
+        return 0;
+    }
+    if (argc != 3) { printf("Usage: steer <lo|hi> <0-100>\n"); return 1; }
+    int v = atoi(argv[2]);
+    if (strcmp(argv[1], "lo") == 0)      elrs_set_steer_lo(v);
+    else if (strcmp(argv[1], "hi") == 0) elrs_set_steer_hi(v);
+    else { printf("Usage: steer <lo|hi> <0-100>\n"); return 1; }
+    return 0;
+}
+
+static int cmd_thr(int argc, char **argv)
+{
+    if (argc == 1) {
+        printf("main=CH%d max=%d%%  fine max=%d%%\n",
+               elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max());
+        return 0;
+    }
+    if (argc != 3) { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100>\n"); return 1; }
+    int v = atoi(argv[2]);
+    if (strcmp(argv[1], "ch") == 0)        elrs_set_main_channel(v);
+    else if (strcmp(argv[1], "max") == 0)  elrs_set_main_max(v);
+    else if (strcmp(argv[1], "fine") == 0) elrs_set_fine_max(v);
+    else { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100>\n"); return 1; }
     return 0;
 }
 
@@ -68,7 +125,9 @@ static void stream_task(void *arg)
         printf("{\"ch\":[%d,%d,%d,%d,%d,%d,%d,%d,"
                "%d,%d,%d,%d,%d,%d,%d,%d],"
                "\"a\":%.1f,\"b\":%.1f,\"st\":\"%s\","
-               "\"elrs\":%s,\"rc\":%s}\n",
+               "\"elrs\":%s,\"rc\":%s,"
+               "\"ra\":%s,\"rb\":%s,\"arm\":%d,\"ab\":%s,"
+               "\"mc\":%d,\"mm\":%d,\"fm\":%d,\"sl\":%d,\"sh\":%d}\n",
                elrs_get_channel(0),  elrs_get_channel(1),
                elrs_get_channel(2),  elrs_get_channel(3),
                elrs_get_channel(4),  elrs_get_channel(5),
@@ -80,7 +139,13 @@ static void stream_task(void *arg)
                motor_get_speed_a(), motor_get_speed_b(),
                motor_get_state(),
                elrs_is_connected() ? "true" : "false",
-               elrs_get_rc_control() ? "true" : "false");
+               elrs_get_rc_control() ? "true" : "false",
+               motor_get_reverse_a() ? "true" : "false",
+               motor_get_reverse_b() ? "true" : "false",
+               elrs_get_arm_channel(),
+               elrs_is_arm_blocked() ? "true" : "false",
+               elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max(),
+               elrs_get_steer_lo(), elrs_get_steer_hi());
     }
 }
 
@@ -102,6 +167,10 @@ static void register_commands(void)
         { .command = "rc",     .help = "Toggle RC control from ELRS",   .func = &cmd_rc },
         { .command = "ch",     .help = "Show ELRS channels",            .func = &cmd_ch },
         { .command = "status", .help = "Show motor/ELRS state",         .func = &cmd_status },
+        { .command = "rev",    .help = "Toggle reverse <a|b>",          .func = &cmd_rev },
+        { .command = "arm",    .help = "Set arm channel <1-16|off>",   .func = &cmd_arm },
+        { .command = "thr",    .help = "Main throttle <ch|max|fine> <v>", .func = &cmd_thr },
+        { .command = "steer",  .help = "Steering strength <lo|hi> <0-100>", .func = &cmd_steer },
         { .command = "stream", .help = "Toggle JSON telemetry stream", .func = &cmd_stream },
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++)
@@ -128,6 +197,7 @@ static void blink_onboard_led(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "RC Car");
+    ESP_ERROR_CHECK(nvs_flash_init());
     blink_onboard_led();
     ESP_ERROR_CHECK(motor_init());
     ESP_ERROR_CHECK(elrs_init());

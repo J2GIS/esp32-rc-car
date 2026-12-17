@@ -13,13 +13,21 @@ menu "RC Car"
             int "Motor B PWM GPIO"
             default 3
 
-        config MOTOR_IN1_GPIO
-            int "IN1 GPIO (shared A+B)"
+        config MOTOR_AIN1_GPIO
+            int "AIN1 GPIO (motor A)"
             default 5
 
-        config MOTOR_IN2_GPIO
-            int "IN2 GPIO (shared A+B)"
+        config MOTOR_AIN2_GPIO
+            int "AIN2 GPIO (motor A)"
             default 6
+
+        config MOTOR_BIN1_GPIO
+            int "BIN1 GPIO (motor B)"
+            default 2
+
+        config MOTOR_BIN2_GPIO
+            int "BIN2 GPIO (motor B)"
+            default 10
     endmenu
 
     config MOTOR_STBY_GPIO
@@ -40,7 +48,7 @@ menu "RC Car"
             default 420000
 
         config ELRS_CH_THROTTLE
-            int "Throttle channel (1-16)"
+            int "Fine throttle channel, right stick (1-16)"
             default 2
             range 1 16
 

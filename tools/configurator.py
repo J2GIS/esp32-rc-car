@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import threading
+import time
 
 import serial
 import websockets
@@ -35,40 +36,54 @@ async def ws_handler(websocket):
         clients.discard(websocket)
 
 
+def open_and_enable_stream():
+    s = serial.Serial(SERIAL_PORT, SERIAL_BAUD, timeout=1)
+    time.sleep(1)
+    s.read(s.in_waiting)
+
+    # 'stream' is a toggle: if the reply says OFF it was already on, so send it again
+    s.write(b"stream\r\n")
+    time.sleep(0.5)
+    resp = s.read(s.in_waiting).decode("utf-8", errors="replace")
+    if "OFF" in resp:
+        s.write(b"stream\r\n")
+        time.sleep(0.3)
+        s.read(s.in_waiting)
+    return s
+
+
 def serial_reader():
     global ser
-    import time
-    ser = serial.Serial(SERIAL_PORT, SERIAL_BAUD, timeout=1)
-    time.sleep(1)
-    ser.read(ser.in_waiting)
-
-    # ensure stream is ON: send 'stream', check response
-    ser.write(b"stream\r\n")
-    time.sleep(0.5)
-    resp = ser.read(ser.in_waiting).decode("utf-8", errors="replace")
-    if "OFF" in resp:
-        # was on, toggled off — send again to turn on
-        ser.write(b"stream\r\n")
-        time.sleep(0.3)
-        ser.read(ser.in_waiting)
-    print("Stream enabled", flush=True)
-
     while True:
         try:
-            line = ser.readline().decode("utf-8", errors="replace").strip()
-            if not line or not line.startswith("{"):
-                continue
+            ser = open_and_enable_stream()
+            print(f"Connected to {SERIAL_PORT}, stream enabled", flush=True)
+            last_data = time.time()
+            while True:
+                line = ser.readline().decode("utf-8", errors="replace").strip()
+                if line.startswith("{"):
+                    try:
+                        json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    last_data = time.time()
+                    for ws in list(clients):
+                        try:
+                            asyncio.run_coroutine_threadsafe(ws.send(line), loop)
+                        except Exception:
+                            clients.discard(ws)
+                elif time.time() - last_data > 3:
+                    # port alive but no telemetry (board rebooted): re-enable stream
+                    raise serial.SerialException("no telemetry")
+        except (serial.SerialException, OSError) as e:
+            print(f"Serial lost ({e}), reconnecting...", flush=True)
             try:
-                json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            for ws in list(clients):
-                try:
-                    asyncio.run_coroutine_threadsafe(ws.send(line), loop)
-                except Exception:
-                    clients.discard(ws)
-        except Exception:
-            pass
+                if ser:
+                    ser.close()
+            except Exception:
+                pass
+            ser = None
+            time.sleep(1)
 
 
 class Handler(SimpleHTTPRequestHandler):
