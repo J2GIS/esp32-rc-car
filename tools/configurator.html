@@ -33,6 +33,10 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
   border-radius: 4px; cursor: pointer; font-size: 12px; font-family: monospace; }
 .rev-btn:hover { border-color: #4a6fa5; }
 .rev-btn.active { background: #e74c3c; color: #fff; border-color: #e74c3c; }
+.en-btn { margin-top: 6px; margin-right: 4px; padding: 4px 12px; background: #2e7d32; border: 1px solid #2e7d32; color: #fff;
+  border-radius: 4px; cursor: pointer; font-size: 12px; font-family: monospace; }
+.en-btn.off { background: #0a0a1a; border-color: #e74c3c; color: #e74c3c; }
+.motor-box.disabled .motor-val { color: #555 !important; text-decoration: line-through; }
 .motor-pwr { margin-top: 6px; font-size: 12px; color: #aaa; }
 .motor-pwr .cfg-input { width: 56px; }
 
@@ -72,16 +76,16 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
 <div class="section">
   <div class="section-title">Motors</div>
   <div class="motors">
-    <div class="motor-box">
+    <div class="motor-box" id="box-a">
       <div class="motor-label">Motor A</div>
       <div class="motor-val" id="motor-a">0.0%</div>
-      <button class="rev-btn" id="rev-a" onclick="sendCmd('rev a')">REV: OFF</button>
+      <button class="en-btn" id="en-a" onclick="sendCmd('en a ' + (this.classList.contains('off') ? 1 : 0))">ON</button><button class="rev-btn" id="rev-a" onclick="sendCmd('rev a')">REV: OFF</button>
       <div class="motor-pwr">Power, % <input id="pwr-a" class="cfg-input" type="number" min="0" max="100" onchange="sendCmd('pwr a ' + this.value)"></div>
     </div>
-    <div class="motor-box">
+    <div class="motor-box" id="box-b">
       <div class="motor-label">Motor B</div>
       <div class="motor-val" id="motor-b">0.0%</div>
-      <button class="rev-btn" id="rev-b" onclick="sendCmd('rev b')">REV: OFF</button>
+      <button class="en-btn" id="en-b" onclick="sendCmd('en b ' + (this.classList.contains('off') ? 1 : 0))">ON</button><button class="rev-btn" id="rev-b" onclick="sendCmd('rev b')">REV: OFF</button>
       <div class="motor-pwr">Power, % <input id="pwr-b" class="cfg-input" type="number" min="0" max="100" onchange="sendCmd('pwr b ' + this.value)"></div>
     </div>
   </div>
@@ -225,6 +229,13 @@ function connect() {
       revA.className = 'rev-btn' + (d.ra ? ' active' : '');
       revB.textContent = 'REV: ' + (d.rb ? 'ON' : 'OFF');
       revB.className = 'rev-btn' + (d.rb ? ' active' : '');
+      for (const [m, en] of [['a', d.ea], ['b', d.eb]]) {
+        if (typeof en !== 'boolean') continue;
+        const btn = document.getElementById('en-' + m);
+        btn.textContent = en ? 'ON' : 'OFF';
+        btn.classList.toggle('off', !en);
+        document.getElementById('box-' + m).classList.toggle('disabled', !en);
+      }
       syncField('pwr-a', d.pa);
       syncField('pwr-b', d.pb);
       syncField('arm-ch', d.arm);

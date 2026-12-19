@@ -53,13 +53,15 @@ static int cmd_ch(int argc, char **argv)
 
 static int cmd_status(int argc, char **argv)
 {
-    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s  revA:%s  revB:%s  pwrA:%d%%  pwrB:%d%%\n",
+    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s  revA:%s  revB:%s  pwrA:%d%%  pwrB:%d%%  A:%s  B:%s\n",
            motor_get_speed_a(), motor_get_speed_b(), motor_get_state(),
            elrs_is_connected() ? "ok" : "--",
            elrs_get_rc_control() ? "ON" : "OFF",
            motor_get_reverse_a() ? "ON" : "OFF",
            motor_get_reverse_b() ? "ON" : "OFF",
-           motor_get_power_a(), motor_get_power_b());
+           motor_get_power_a(), motor_get_power_b(),
+           motor_get_enable_a() ? "on" : "OFF",
+           motor_get_enable_b() ? "on" : "OFF");
     return 0;
 }
 
@@ -88,6 +90,25 @@ static int cmd_pwr(int argc, char **argv)
     }
     if (argv[1][0] == 'a') motor_set_power_a(atoi(argv[2]));
     else                   motor_set_power_b(atoi(argv[2]));
+    return 0;
+}
+
+static int cmd_en(int argc, char **argv)
+{
+    if (argc == 1) {
+        printf("motor A %s  B %s\n", motor_get_enable_a() ? "on" : "OFF",
+               motor_get_enable_b() ? "on" : "OFF");
+        return 0;
+    }
+    if (argc < 2 || argc > 3 || (strcmp(argv[1], "a") != 0 && strcmp(argv[1], "b") != 0)) {
+        printf("Usage: en <a|b> [0|1]\n");
+        return 1;
+    }
+    bool a  = argv[1][0] == 'a';
+    bool en = argc == 3 ? atoi(argv[2]) != 0
+                        : !(a ? motor_get_enable_a() : motor_get_enable_b());
+    if (a) motor_set_enable_a(en);
+    else   motor_set_enable_b(en);
     return 0;
 }
 
@@ -163,7 +184,8 @@ static void stream_task(void *arg)
                "\"elrs\":%s,\"rc\":%s,"
                "\"ra\":%s,\"rb\":%s,\"arm\":%d,\"ab\":%s,"
                "\"mc\":%d,\"mm\":%d,\"fm\":%d,\"sl\":%d,\"sh\":%d,"
-               "\"o1\":%d,\"o2\":%d,\"u1\":%d,\"u2\":%d,\"pa\":%d,\"pb\":%d,\"rv\":%d}\n",
+               "\"o1\":%d,\"o2\":%d,\"u1\":%d,\"u2\":%d,\"pa\":%d,\"pb\":%d,\"rv\":%d,"
+               "\"ea\":%s,\"eb\":%s}\n",
                elrs_get_channel(0),  elrs_get_channel(1),
                elrs_get_channel(2),  elrs_get_channel(3),
                elrs_get_channel(4),  elrs_get_channel(5),
@@ -184,7 +206,9 @@ static void stream_task(void *arg)
                elrs_get_steer_lo(), elrs_get_steer_hi(),
                passthru_get_channel(0), passthru_get_channel(1),
                passthru_get_pulse_us(0), passthru_get_pulse_us(1),
-               motor_get_power_a(), motor_get_power_b(), elrs_get_rev_cut());
+               motor_get_power_a(), motor_get_power_b(), elrs_get_rev_cut(),
+               motor_get_enable_a() ? "true" : "false",
+               motor_get_enable_b() ? "true" : "false");
     }
 }
 
@@ -208,6 +232,7 @@ static void register_commands(void)
         { .command = "status", .help = "Show motor/ELRS state",         .func = &cmd_status },
         { .command = "rev",    .help = "Toggle reverse <a|b>",          .func = &cmd_rev },
         { .command = "pwr",    .help = "Motor power <a|b> <0-100>",     .func = &cmd_pwr },
+        { .command = "en",     .help = "Enable motor <a|b> [0|1] (no arg = toggle)", .func = &cmd_en },
         { .command = "arm",    .help = "Set arm channel <1-16|off>",   .func = &cmd_arm },
         { .command = "thr",    .help = "Main throttle <ch|max|fine|rev> <v>", .func = &cmd_thr },
         { .command = "steer",  .help = "Steering strength <lo|hi> <0-100>", .func = &cmd_steer },

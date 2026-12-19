@@ -25,3 +25,10 @@ void motor_set_power_a(int pct);
 void motor_set_power_b(int pct);
 int  motor_get_power_a(void);
 int  motor_get_power_b(void);
+
+/* Полное выключение мотора (по умолчанию включён). Выключенный мотор стоит в coast
+ * при любых командах. Хранится в NVS. */
+void motor_set_enable_a(bool en);
+void motor_set_enable_b(bool en);
+bool motor_get_enable_a(void);
+bool motor_get_enable_b(void);

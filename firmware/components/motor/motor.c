@@ -31,9 +31,11 @@ static bool        s_reverse_a = false;
 static bool        s_reverse_b = false;
 static uint8_t     s_power_a   = 100;   /* сила мотора, % от команды */
 static uint8_t     s_power_b   = 100;
+static bool        s_enable_a  = true;  /* false = мотор выключен полностью (выход в coast) */
+static bool        s_enable_b  = true;
 
-static float scale_a(float pct) { return pct * s_power_a / 100.0f; }
-static float scale_b(float pct) { return pct * s_power_b / 100.0f; }
+static float scale_a(float pct) { return s_enable_a ? pct * s_power_a / 100.0f : 0.0f; }
+static float scale_b(float pct) { return s_enable_b ? pct * s_power_b / 100.0f : 0.0f; }
 
 static uint32_t pct_to_duty(float pct)
 {
@@ -129,13 +131,15 @@ esp_err_t motor_init(void)
         if (nvs_get_u8(nvs, "rev_b", &v) == ESP_OK) s_reverse_b = v;
         if (nvs_get_u8(nvs, "pwr_a", &v) == ESP_OK && v <= 100) s_power_a = v;
         if (nvs_get_u8(nvs, "pwr_b", &v) == ESP_OK && v <= 100) s_power_b = v;
+        if (nvs_get_u8(nvs, "en_a", &v) == ESP_OK) s_enable_a = v;
+        if (nvs_get_u8(nvs, "en_b", &v) == ESP_OK) s_enable_b = v;
         nvs_close(nvs);
     }
 
     s_state = "standby";
-    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d AIN1=%d AIN2=%d BIN1=%d BIN2=%d STBY=%d  %d Hz %d-bit  revA=%d revB=%d  pwrA=%d%% pwrB=%d%%",
+    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d AIN1=%d AIN2=%d BIN1=%d BIN2=%d STBY=%d  %d Hz %d-bit  revA=%d revB=%d  pwrA=%d%% pwrB=%d%%  enA=%d enB=%d",
              PWMA_GPIO, PWMB_GPIO, AIN1_GPIO, AIN2_GPIO, BIN1_GPIO, BIN2_GPIO, STBY_GPIO, PWM_FREQ, PWM_RES,
-             s_reverse_a, s_reverse_b, s_power_a, s_power_b);
+             s_reverse_a, s_reverse_b, s_power_a, s_power_b, s_enable_a, s_enable_b);
     return ESP_OK;
 }
 
@@ -198,14 +202,15 @@ esp_err_t motor_drive(float throttle, float steering)
 
 esp_err_t motor_brake(void)
 {
+    /* Выключенный мотор не тормозим — он остаётся в coast. */
     gpio_set_level(STBY_GPIO, 1);
-    gpio_set_level(AIN1_GPIO, 1);
-    gpio_set_level(AIN2_GPIO, 1);
-    gpio_set_level(BIN1_GPIO, 1);
-    gpio_set_level(BIN2_GPIO, 1);
+    gpio_set_level(AIN1_GPIO, s_enable_a);
+    gpio_set_level(AIN2_GPIO, s_enable_a);
+    gpio_set_level(BIN1_GPIO, s_enable_b);
+    gpio_set_level(BIN2_GPIO, s_enable_b);
     uint32_t max_duty = (1U << PWM_RES) - 1;
-    apply_duty(CH_A, max_duty);
-    apply_duty(CH_B, max_duty);
+    apply_duty(CH_A, s_enable_a ? max_duty : 0);
+    apply_duty(CH_B, s_enable_b ? max_duty : 0);
 
     s_speed_a = 0.0f;
     s_speed_b = 0.0f;
@@ -280,3 +285,34 @@ void motor_set_power_a(int pct) { s_power_a = clamp_power(pct); save_power(); ES
 void motor_set_power_b(int pct) { s_power_b = clamp_power(pct); save_power(); ESP_LOGI(TAG, "power B %d%% (saved)", s_power_b); }
 int  motor_get_power_a(void) { return s_power_a; }
 int  motor_get_power_b(void) { return s_power_b; }
+
+static void save_enable(void)
+{
+    nvs_handle_t nvs;
+    if (nvs_open("motor", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_set_u8(nvs, "en_a", s_enable_a);
+        nvs_set_u8(nvs, "en_b", s_enable_b);
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+}
+
+/* Выключение действует сразу: выход мотора переводится в coast (IN1=IN2=0, PWM=0). */
+void motor_set_enable_a(bool en)
+{
+    s_enable_a = en;
+    save_enable();
+    if (!en) { set_direction_a(0.0f); apply_duty(CH_A, 0); s_speed_a = 0.0f; }
+    ESP_LOGI(TAG, "motor A %s (saved)", en ? "ENABLED" : "DISABLED");
+}
+
+void motor_set_enable_b(bool en)
+{
+    s_enable_b = en;
+    save_enable();
+    if (!en) { set_direction_b(0.0f); apply_duty(CH_B, 0); s_speed_b = 0.0f; }
+    ESP_LOGI(TAG, "motor B %s (saved)", en ? "ENABLED" : "DISABLED");
+}
+
+bool motor_get_enable_a(void) { return s_enable_a; }
+bool motor_get_enable_b(void) { return s_enable_b; }
