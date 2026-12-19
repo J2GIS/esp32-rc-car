@@ -1,0 +1,5 @@
+# CAD-файлы храним байт в байт, без перевода концов строк
+*.stp binary
+*.step binary
+*.3mf binary
+*.m3d binary
