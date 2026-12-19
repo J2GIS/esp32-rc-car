@@ -33,6 +33,8 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
   border-radius: 4px; cursor: pointer; font-size: 12px; font-family: monospace; }
 .rev-btn:hover { border-color: #4a6fa5; }
 .rev-btn.active { background: #e74c3c; color: #fff; border-color: #e74c3c; }
+.motor-pwr { margin-top: 6px; font-size: 12px; color: #aaa; }
+.motor-pwr .cfg-input { width: 56px; }
 
 .cfg-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .cfg-label { font-size: 12px; color: #aaa; width: 160px; text-align: right; }
@@ -74,11 +76,13 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
       <div class="motor-label">Motor A</div>
       <div class="motor-val" id="motor-a">0.0%</div>
       <button class="rev-btn" id="rev-a" onclick="sendCmd('rev a')">REV: OFF</button>
+      <div class="motor-pwr">Power, % <input id="pwr-a" class="cfg-input" type="number" min="0" max="100" onchange="sendCmd('pwr a ' + this.value)"></div>
     </div>
     <div class="motor-box">
       <div class="motor-label">Motor B</div>
       <div class="motor-val" id="motor-b">0.0%</div>
       <button class="rev-btn" id="rev-b" onclick="sendCmd('rev b')">REV: OFF</button>
+      <div class="motor-pwr">Power, % <input id="pwr-b" class="cfg-input" type="number" min="0" max="100" onchange="sendCmd('pwr b ' + this.value)"></div>
     </div>
   </div>
   <div class="motor-state" id="motor-state" style="text-align:center; margin-top:8px;"></div>
@@ -110,6 +114,11 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
       onchange="sendCmd('thr fine ' + this.value)">
   </div>
   <div class="cfg-row">
+    <span class="cfg-label">Reverse beyond, % → no boost</span>
+    <input id="rev-cut" class="cfg-input" type="number" min="0" max="100"
+      onchange="sendCmd('thr rev ' + this.value)">
+  </div>
+  <div class="cfg-row">
     <span class="cfg-label">Steering at 0% speed, %</span>
     <input id="steer-lo" class="cfg-input" type="number" min="0" max="100"
       onchange="sendCmd('steer lo ' + this.value)">
@@ -119,7 +128,7 @@ h1 { font-size: 20px; text-align: center; margin-bottom: 12px; color: #fff; }
     <input id="steer-hi" class="cfg-input" type="number" min="0" max="100"
       onchange="sendCmd('steer hi ' + this.value)">
   </div>
-  <div class="cfg-hint">Speed = fine stick × fine max + main stick (bottom = 0) × boost max. Boost is forward only.<br>
+  <div class="cfg-hint">Speed = fine stick × fine max + main stick (bottom = 0) × boost max. Boost is forward only; fine stick back beyond "reverse" % drops the boost (0 = off).<br>
     Turn = steering stick × strength, linear between the 0% and 100% values by |speed|.</div>
 </div>
 
@@ -216,10 +225,13 @@ function connect() {
       revA.className = 'rev-btn' + (d.ra ? ' active' : '');
       revB.textContent = 'REV: ' + (d.rb ? 'ON' : 'OFF');
       revB.className = 'rev-btn' + (d.rb ? ' active' : '');
+      syncField('pwr-a', d.pa);
+      syncField('pwr-b', d.pb);
       syncField('arm-ch', d.arm);
       syncField('main-ch', d.mc);
       syncField('main-max', d.mm);
       syncField('fine-max', d.fm);
+      syncField('rev-cut', d.rv);
       syncField('steer-lo', d.sl);
       syncField('steer-hi', d.sh);
       syncField('out1-ch', d.o1);

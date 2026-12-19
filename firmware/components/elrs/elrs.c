@@ -39,6 +39,7 @@ static int      s_fine_max = 30;
 static int      s_main_max = 70;
 static int      s_steer_lo = 100;
 static int      s_steer_hi = 100;
+static int      s_rev_cut  = 20;   // fine stick back beyond this % drops the boost; 0 = off
 
 static float channel_to_pct(uint16_t val)
 {
@@ -91,7 +92,10 @@ static void apply_rc(void)
     if (fabsf(fine) < 3.0f) fine = 0;
     if (fabsf(steering) < 3.0f) steering = 0;
 
-    float throttle = fine * s_fine_max / 100.0f + main_throttle_frac() * s_main_max;
+    float boost = main_throttle_frac() * s_main_max;
+    // reversing with the right stick: ignore the forward boost so it can't cancel the reverse
+    if (s_rev_cut > 0 && fine <= -s_rev_cut) boost = 0;
+    float throttle = fine * s_fine_max / 100.0f + boost;
     if (throttle > 100.0f) throttle = 100.0f;
     // |throttle| equals the mean of both motors before clipping: (t+s + t-s) / 2
     float speed = fabsf(throttle) / 100.0f;
@@ -198,6 +202,7 @@ esp_err_t elrs_init(void)
         if (nvs_get_u8(nvs, "main_max", &v) == ESP_OK) s_main_max = v;
         if (nvs_get_u8(nvs, "steer_lo", &v) == ESP_OK) s_steer_lo = v;
         if (nvs_get_u8(nvs, "steer_hi", &v) == ESP_OK) s_steer_hi = v;
+        if (nvs_get_u8(nvs, "rev_cut", &v) == ESP_OK)  s_rev_cut = v;
         nvs_close(nvs);
     }
 
@@ -286,6 +291,14 @@ void elrs_set_steer_hi(int pct)
     ESP_LOGI(TAG, "steering at 100%% speed = %d%% (saved)", s_steer_hi);
 }
 
+void elrs_set_rev_cut(int pct)
+{
+    s_rev_cut = clamp_pct(pct);
+    save_u8("rev_cut", s_rev_cut);
+    ESP_LOGI(TAG, "reverse cuts boost at %d%% back (saved)", s_rev_cut);
+}
+
+int elrs_get_rev_cut(void)      { return s_rev_cut; }
 int elrs_get_steer_lo(void)     { return s_steer_lo; }
 int elrs_get_steer_hi(void)     { return s_steer_hi; }
 int elrs_get_arm_channel(void)  { return s_arm_channel; }

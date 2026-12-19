@@ -53,12 +53,13 @@ static int cmd_ch(int argc, char **argv)
 
 static int cmd_status(int argc, char **argv)
 {
-    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s  revA:%s  revB:%s\n",
+    printf("A: %.1f%%  B: %.1f%%  State: %s  ELRS:%s  RC:%s  revA:%s  revB:%s  pwrA:%d%%  pwrB:%d%%\n",
            motor_get_speed_a(), motor_get_speed_b(), motor_get_state(),
            elrs_is_connected() ? "ok" : "--",
            elrs_get_rc_control() ? "ON" : "OFF",
            motor_get_reverse_a() ? "ON" : "OFF",
-           motor_get_reverse_b() ? "ON" : "OFF");
+           motor_get_reverse_b() ? "ON" : "OFF",
+           motor_get_power_a(), motor_get_power_b());
     return 0;
 }
 
@@ -72,6 +73,21 @@ static int cmd_rev(int argc, char **argv)
         motor_set_reverse_a(!motor_get_reverse_a());
     else
         motor_set_reverse_b(!motor_get_reverse_b());
+    return 0;
+}
+
+static int cmd_pwr(int argc, char **argv)
+{
+    if (argc == 1) {
+        printf("power A=%d%%  B=%d%%\n", motor_get_power_a(), motor_get_power_b());
+        return 0;
+    }
+    if (argc != 3 || (strcmp(argv[1], "a") != 0 && strcmp(argv[1], "b") != 0)) {
+        printf("Usage: pwr <a|b> <0-100>\n");
+        return 1;
+    }
+    if (argv[1][0] == 'a') motor_set_power_a(atoi(argv[2]));
+    else                   motor_set_power_b(atoi(argv[2]));
     return 0;
 }
 
@@ -120,16 +136,17 @@ static int cmd_out(int argc, char **argv)
 static int cmd_thr(int argc, char **argv)
 {
     if (argc == 1) {
-        printf("main=CH%d max=%d%%  fine max=%d%%\n",
-               elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max());
+        printf("main=CH%d max=%d%%  fine max=%d%%  reverse cut=%d%%\n",
+               elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max(), elrs_get_rev_cut());
         return 0;
     }
-    if (argc != 3) { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100>\n"); return 1; }
+    if (argc != 3) { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100|rev 0-100>\n"); return 1; }
     int v = atoi(argv[2]);
     if (strcmp(argv[1], "ch") == 0)        elrs_set_main_channel(v);
     else if (strcmp(argv[1], "max") == 0)  elrs_set_main_max(v);
     else if (strcmp(argv[1], "fine") == 0) elrs_set_fine_max(v);
-    else { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100>\n"); return 1; }
+    else if (strcmp(argv[1], "rev") == 0)  elrs_set_rev_cut(v);
+    else { printf("Usage: thr <ch 0-16|max 0-100|fine 0-100|rev 0-100>\n"); return 1; }
     return 0;
 }
 
@@ -146,7 +163,7 @@ static void stream_task(void *arg)
                "\"elrs\":%s,\"rc\":%s,"
                "\"ra\":%s,\"rb\":%s,\"arm\":%d,\"ab\":%s,"
                "\"mc\":%d,\"mm\":%d,\"fm\":%d,\"sl\":%d,\"sh\":%d,"
-               "\"o1\":%d,\"o2\":%d,\"u1\":%d,\"u2\":%d}\n",
+               "\"o1\":%d,\"o2\":%d,\"u1\":%d,\"u2\":%d,\"pa\":%d,\"pb\":%d,\"rv\":%d}\n",
                elrs_get_channel(0),  elrs_get_channel(1),
                elrs_get_channel(2),  elrs_get_channel(3),
                elrs_get_channel(4),  elrs_get_channel(5),
@@ -166,7 +183,8 @@ static void stream_task(void *arg)
                elrs_get_main_channel(), elrs_get_main_max(), elrs_get_fine_max(),
                elrs_get_steer_lo(), elrs_get_steer_hi(),
                passthru_get_channel(0), passthru_get_channel(1),
-               passthru_get_pulse_us(0), passthru_get_pulse_us(1));
+               passthru_get_pulse_us(0), passthru_get_pulse_us(1),
+               motor_get_power_a(), motor_get_power_b(), elrs_get_rev_cut());
     }
 }
 
@@ -189,8 +207,9 @@ static void register_commands(void)
         { .command = "ch",     .help = "Show ELRS channels",            .func = &cmd_ch },
         { .command = "status", .help = "Show motor/ELRS state",         .func = &cmd_status },
         { .command = "rev",    .help = "Toggle reverse <a|b>",          .func = &cmd_rev },
+        { .command = "pwr",    .help = "Motor power <a|b> <0-100>",     .func = &cmd_pwr },
         { .command = "arm",    .help = "Set arm channel <1-16|off>",   .func = &cmd_arm },
-        { .command = "thr",    .help = "Main throttle <ch|max|fine> <v>", .func = &cmd_thr },
+        { .command = "thr",    .help = "Main throttle <ch|max|fine|rev> <v>", .func = &cmd_thr },
         { .command = "steer",  .help = "Steering strength <lo|hi> <0-100>", .func = &cmd_steer },
         { .command = "out",    .help = "Pass-through output <1-2> <ch|off>", .func = &cmd_out },
         { .command = "stream", .help = "Toggle JSON telemetry stream", .func = &cmd_stream },

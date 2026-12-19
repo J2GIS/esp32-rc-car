@@ -29,6 +29,11 @@ static float       s_speed_b = 0.0f;
 static const char *s_state   = "init";
 static bool        s_reverse_a = false;
 static bool        s_reverse_b = false;
+static uint8_t     s_power_a   = 100;   /* сила мотора, % от команды */
+static uint8_t     s_power_b   = 100;
+
+static float scale_a(float pct) { return pct * s_power_a / 100.0f; }
+static float scale_b(float pct) { return pct * s_power_b / 100.0f; }
 
 static uint32_t pct_to_duty(float pct)
 {
@@ -122,13 +127,15 @@ esp_err_t motor_init(void)
         uint8_t v = 0;
         if (nvs_get_u8(nvs, "rev_a", &v) == ESP_OK) s_reverse_a = v;
         if (nvs_get_u8(nvs, "rev_b", &v) == ESP_OK) s_reverse_b = v;
+        if (nvs_get_u8(nvs, "pwr_a", &v) == ESP_OK && v <= 100) s_power_a = v;
+        if (nvs_get_u8(nvs, "pwr_b", &v) == ESP_OK && v <= 100) s_power_b = v;
         nvs_close(nvs);
     }
 
     s_state = "standby";
-    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d AIN1=%d AIN2=%d BIN1=%d BIN2=%d STBY=%d  %d Hz %d-bit  revA=%d revB=%d",
+    ESP_LOGI(TAG, "init OK  PWMA=%d PWMB=%d AIN1=%d AIN2=%d BIN1=%d BIN2=%d STBY=%d  %d Hz %d-bit  revA=%d revB=%d  pwrA=%d%% pwrB=%d%%",
              PWMA_GPIO, PWMB_GPIO, AIN1_GPIO, AIN2_GPIO, BIN1_GPIO, BIN2_GPIO, STBY_GPIO, PWM_FREQ, PWM_RES,
-             s_reverse_a, s_reverse_b);
+             s_reverse_a, s_reverse_b, s_power_a, s_power_b);
     return ESP_OK;
 }
 
@@ -137,21 +144,21 @@ esp_err_t motor_set_speed(float speed_pct)
     if (speed_pct < -100.0f) speed_pct = -100.0f;
     if (speed_pct >  100.0f) speed_pct =  100.0f;
 
-    set_direction_a(speed_pct);
-    set_direction_b(speed_pct);
+    float a = scale_a(speed_pct);
+    float b = scale_b(speed_pct);
+
+    set_direction_a(a);
+    set_direction_b(b);
     gpio_set_level(STBY_GPIO, 1);
 
-    uint32_t duty = pct_to_duty(speed_pct);
-    apply_duty(CH_A, duty);
-    apply_duty(CH_B, duty);
+    apply_duty(CH_A, pct_to_duty(a));
+    apply_duty(CH_B, pct_to_duty(b));
 
-    s_speed_a = speed_pct;
-    s_speed_b = speed_pct;
+    s_speed_a = a;
+    s_speed_b = b;
     s_state = speed_pct > 0 ? "forward" : speed_pct < 0 ? "reverse" : "idle";
 
-    uint32_t max_duty = (1U << PWM_RES) - 1;
-    ESP_LOGI(TAG, "%s  %.1f%%  duty %lu/%lu",
-             s_state, speed_pct, (unsigned long)duty, (unsigned long)max_duty);
+    ESP_LOGI(TAG, "%s  %.1f%%  A=%.1f%% B=%.1f%%", s_state, speed_pct, a, b);
     return ESP_OK;
 }
 
@@ -168,6 +175,8 @@ esp_err_t motor_drive(float throttle, float steering)
     if (left  >  100.0f) left  =  100.0f;
     if (right < -100.0f) right = -100.0f;
     if (right >  100.0f) right =  100.0f;
+    left  = scale_a(left);
+    right = scale_b(right);
 
     set_direction_a(left);
     set_direction_b(right);
@@ -253,3 +262,21 @@ void motor_set_reverse_a(bool rev) { s_reverse_a = rev; save_reverse(); ESP_LOGI
 void motor_set_reverse_b(bool rev) { s_reverse_b = rev; save_reverse(); ESP_LOGI(TAG, "reverse B %s (saved)", rev ? "ON" : "OFF"); }
 bool motor_get_reverse_a(void) { return s_reverse_a; }
 bool motor_get_reverse_b(void) { return s_reverse_b; }
+
+static uint8_t clamp_power(int pct) { return pct < 0 ? 0 : pct > 100 ? 100 : (uint8_t)pct; }
+
+static void save_power(void)
+{
+    nvs_handle_t nvs;
+    if (nvs_open("motor", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_set_u8(nvs, "pwr_a", s_power_a);
+        nvs_set_u8(nvs, "pwr_b", s_power_b);
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+}
+
+void motor_set_power_a(int pct) { s_power_a = clamp_power(pct); save_power(); ESP_LOGI(TAG, "power A %d%% (saved)", s_power_a); }
+void motor_set_power_b(int pct) { s_power_b = clamp_power(pct); save_power(); ESP_LOGI(TAG, "power B %d%% (saved)", s_power_b); }
+int  motor_get_power_a(void) { return s_power_a; }
+int  motor_get_power_b(void) { return s_power_b; }

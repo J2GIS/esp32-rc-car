@@ -24,6 +24,10 @@ void elrs_set_fine_max(int pct);
 int  elrs_get_fine_max(void);
 void elrs_set_main_max(int pct);
 int  elrs_get_main_max(void);
+
+/* Точный стик назад сильнее этого % — буст основного газа не учитывается. 0 = выкл. */
+void elrs_set_rev_cut(int pct);
+int  elrs_get_rev_cut(void);
 void elrs_set_steer_lo(int pct);
 int  elrs_get_steer_lo(void);
 void elrs_set_steer_hi(int pct);

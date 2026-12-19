@@ -29,10 +29,18 @@
 
 ## USB-конфигуратор
 
-```
-cd tools
-pip install pyserial websockets
-python configurator.py [COM_PORT]
-```
+1. Подключить плату по USB.
+2. Один раз поставить зависимости: `pip install pyserial websockets`.
+3. Запустить мост serial ↔ WebSocket (порт по умолчанию `COM6`, другой — аргументом):
 
-Открыть http://localhost:8080/configurator.html — дашборд с 16 каналами CRSF, состоянием моторов, настройками (реверс, arm-канал, газ, руль) и консолью команд. Мост сам переподключается, если плату перезагрузили. Список команд — в [docs/requirements.md](docs/requirements.md#консольные-команды).
+   ```
+   python tools/configurator.py          # COM6
+   python tools/configurator.py COM7     # другой порт
+   ```
+
+4. Открыть http://localhost:8080/configurator.html.
+
+Дашборд: 16 каналов CRSF, состояние моторов, настройки (реверс, arm-канал, газ, руль, pass-through на сервы) и консоль команд. Список команд — в [docs/requirements.md](docs/requirements.md#консольные-команды).
+
+- Окно с мостом держать открытым, пока работает страница. После перезагрузки или передёргивания питания платы мост переподключается сам.
+- «Порт занят» — COM-порт держит другая программа: `idf.py monitor`, второй экземпляр моста, Arduino IDE. Закрыть её и запустить мост снова. Перед прошивкой (`idf.py flash`) мост тоже нужно закрыть.

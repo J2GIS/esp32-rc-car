@@ -19,3 +19,9 @@ void motor_set_reverse_a(bool rev);
 void motor_set_reverse_b(bool rev);
 bool motor_get_reverse_a(void);
 bool motor_get_reverse_b(void);
+
+/* Сила каждого мотора, 0..100 % от команды (по умолчанию 100). Хранится в NVS. */
+void motor_set_power_a(int pct);
+void motor_set_power_b(int pct);
+int  motor_get_power_a(void);
+int  motor_get_power_b(void);
